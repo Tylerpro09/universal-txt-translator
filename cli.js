@@ -10,12 +10,14 @@ const HELP = `Motor TXT Universal — CLI
 Uso:
   node cli.js --profile <idioma.txt> --text "mensaje" [--direction encode|decode|auto]
   node cli.js --profile <idioma.txt> --input <texto.txt> [--output <salida.txt>] [--direction ...]
+  cat texto.txt | node cli.js --profile <idioma.txt> --stdin [--direction ...]
   node cli.js --help
 
 Opciones:
   -p, --profile     TXT con las equivalencias (obligatorio)
-  -t, --text        Texto a traducir; alternativamente --input
-  -i, --input       Archivo TXT a traducir; alternativamente --text
+  -t, --text        Texto a traducir; alternativamente --input o --stdin
+  -i, --input       Archivo TXT a traducir
+      --stdin       Leer texto desde la entrada estándar
   -o, --output      Archivo para la traducción. Si no se indica, escribe a stdout
   -d, --direction   encode, decode o auto (por defecto auto)
   -h, --help        Mostrar ayuda
@@ -35,15 +37,20 @@ function parseArgs(argv) {
   for (let i=0; i<argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') { options.help = true; return options; }
+    if (arg === '--stdin') {
+      if (options.stdin) throw new Error('Opción repetida: ' + arg);
+      options.stdin = true;
+      continue;
+    }
     const key = names.get(arg);
     if (!key) throw new Error('Opción desconocida: ' + arg);
-    if (!argv[i+1]) throw new Error('Falta un valor para: ' + arg);
+    if (argv[i+1] === undefined || argv[i+1].startsWith('-')) throw new Error('Falta un valor para: ' + arg);
     if (Object.hasOwn(options,key)) throw new Error('Opción repetida: ' + arg);
     options[key] = argv[++i];
   }
   if (!options.profile) throw new Error('Falta --profile <archivo.txt>.');
-  if (options.text !== undefined && options.input) throw new Error('Utiliza --text o --input, no ambos.');
-  if (options.text === undefined && !options.input) throw new Error('Especifica --text o --input.');
+  const sources = [options.text !== undefined, Boolean(options.input), Boolean(options.stdin)].filter(Boolean).length;
+  if (sources !== 1) throw new Error('Especifica exactamente una fuente: --text, --input o --stdin.');
   if (!options.direction) options.direction = 'auto';
   if (!['encode','decode','auto'].includes(options.direction)) throw new Error('Dirección inválida: ' + options.direction);
   return options;
@@ -54,6 +61,11 @@ function readTXT(filename) {
   const text = new TextDecoder('utf-8',{fatal:true}).decode(data);
   return text.replace(/^\uFEFF/u, '');
 }
+function readStdin() {
+  const data = fs.readFileSync(0);
+  if (data.byteLength > 2_000_000) throw new Error('Entrada estándar demasiado grande (máximo 2 MB).');
+  return new TextDecoder('utf-8',{fatal:true}).decode(data).replace(/^\uFEFF/u, '');
+}
 function run(argv, io = {stdout:process.stdout, stderr:process.stderr}) {
   let args;
   try {
@@ -62,7 +74,7 @@ function run(argv, io = {stdout:process.stdout, stderr:process.stderr}) {
     const raw = readTXT(args.profile);
     const profile = engine.parseProfile(raw, path.basename(args.profile));
     if (profile.warnings.length) io.stderr.write('Avisos del perfil:\n' + profile.warnings.join('\n') + '\n');
-    const source = args.input ? readTXT(args.input) : args.text;
+    const source = args.stdin ? readStdin() : args.input ? readTXT(args.input) : args.text;
     const result = engine.translate(source, profile, args.direction);
     if (result.direction === null) throw new Error(result.warning);
     if (result.warning) io.stderr.write('Aviso: ' + result.warning + '\n');
@@ -79,4 +91,4 @@ function run(argv, io = {stdout:process.stdout, stderr:process.stderr}) {
   }
 }
 if (require.main === module) process.exitCode = run(process.argv.slice(2));
-module.exports = {parseArgs, readTXT, run};
+module.exports = {parseArgs, readTXT, readStdin, run};
