@@ -35,7 +35,9 @@
     <div class="font-layout">
       <div class="font-card">
         <h3>Preparar desde el alfabeto</h3>
-        <p>Genera glifos a partir de las equivalencias de letras del perfil. El archivo de fuente se crea en este dispositivo.</p>
+        <p>Sube directamente un TXT con [ALFABETO], o genera la fuente desde el perfil que ya cargaste. La conversión ocurre en este dispositivo.</p>
+        <input id="fontProfileFile" type="file" accept=".txt,text/plain" hidden>
+        <div class="font-controls"><button type="button" id="fontUploadConvert" class="primary">Subir TXT y convertir</button></div>
         <label for="fontName">Nombre de la fuente</label>
         <input id="fontName" maxlength="40" value="IdiomaPersonalizado" autocomplete="off">
         <div class="font-controls">
@@ -69,7 +71,7 @@
 
   const canvas = $('fontCanvas'), ctx = canvas.getContext('2d', {willReadFrequently:true});
   const map = new Map();
-  let fontModule = null, generatedFont = null, currentKey = '', drawing = false;
+  let fontModule = null, generatedFont = null, currentKey = '', drawing = false, autoDownloadAfterBuild = false;
   const setStatus = (text, error=false) => {
     $('fontStatus').textContent = text;
     $('fontStatus').classList.toggle('error', error);
@@ -208,14 +210,37 @@
       await face.load();document.fonts.add(face);
       $('fontPreview').style.fontFamily='"'+name+'",system-ui,sans-serif';
       $('fontExport').disabled=false;
-      setStatus('Fuente lista: '+glyphs.length+' glifos. La librería se guarda en la caché local después de cargarla una vez.');
-    } catch(error) {setStatus('No se pudo crear la fuente: '+error.message,true);}
+      const shouldDownload = autoDownloadAfterBuild;
+      autoDownloadAfterBuild = false;
+      setStatus('Fuente lista: '+glyphs.length+' glifos.'+(shouldDownload?' Descargando el archivo.':' La librería se guarda en la caché local después de cargarla una vez.'));
+      if (shouldDownload) $('fontExport').click();
+    } catch(error) {autoDownloadAfterBuild=false;setStatus('No se pudo crear la fuente: '+error.message,true);}
   });
   $('fontExport').addEventListener('click',()=>{
     if (!generatedFont) return;
     const a=document.createElement('a');
     a.href=generatedFont;a.download=($('fontName').value.trim().replace(/[^\p{L}\p{N}_-]/gu,'_')||'IdiomaPersonalizado')+'.otf';
     document.body.append(a);a.click();a.remove();
+  });
+  $('fontUploadConvert').addEventListener('click',()=> $('fontProfileFile').click());
+  $('fontProfileFile').addEventListener('change',async event=>{
+    const file=event.target.files&&event.target.files[0];
+    event.target.value='';
+    if(!file)return;
+    if(file.size>2_000_000){setStatus('El TXT supera el máximo de 2 MB.',true);return;}
+    try{
+      const bytes=await file.arrayBuffer();
+      let text;
+      try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+      catch(_){text=new TextDecoder('windows-1252').decode(bytes);}
+      text=text.replace(/^\\uFEFF/u,'');
+      const profile=engine.parseProfile(text,file.name);
+      if(!profile.alphabet.length)throw new Error('El TXT necesita una sección [ALFABETO] con equivalencias de una letra.');
+      installProfile(text,file.name);
+      $('fontName').value=profile.name.replace(/[^\\p{L}\\p{N} _-]/gu,'').slice(0,40)||'IdiomaPersonalizado';
+      autoDownloadAfterBuild=true;
+      $('fontBuild').click();
+    }catch(error){autoDownloadAfterBuild=false;setStatus('No se pudo convertir el TXT: '+error.message,true);}
   });
   document.addEventListener('motor:profile-changed',()=>{map.clear();generatedFont=null;$('fontExport').disabled=true;});
   $('fontBuild').addEventListener('click',()=>{if(!map.size)updateProfile();},{capture:true});
