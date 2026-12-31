@@ -79,7 +79,7 @@
   function active() {
     try { return typeof activeProfile !== 'undefined' ? activeProfile : null; } catch (_) { return null; }
   }
-  const dependencyURL = 'https://cdn.jsdelivr.net/npm/opentype.js@2.0.2/dist/opentype.module.js';
+  const dependencyURL = 'https://cdn.jsdelivr.net/npm/opentype.js@2.0.2/dist/opentype.mjs';
   async function openType() {
     if (fontModule) return fontModule;
     const cacheName = 'motor-txt-font-library-v1';
