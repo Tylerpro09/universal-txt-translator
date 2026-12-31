@@ -1,10 +1,10 @@
 /* Motor TXT Universal: recursos publicos para uso sin conexion.
  * Nunca almacena archivos TXT privados ni mensajes escritos por el usuario. */
 'use strict';
-const CACHE_NAME = 'motor-txt-offline-v6';
+const CACHE_NAME = 'motor-txt-offline-v7';
 const CACHE_PREFIXES = ['motor-txt-offline-', 'motor-txt-web-'];
 const OFFLINE_FILES = [
-  './', './index.html', './enhancements.js', './quality.js', './offline.js',
+  './', './index.html', './enhancements.js', './quality.js', './fontmaker.js', './offline.js',
   './motor_idiomas.js', './manifest.webmanifest', './icon.svg',
   './icon-192.png', './icon-512.png', './docs/index.html',
   './docs/SIN_CONEXION.md'
